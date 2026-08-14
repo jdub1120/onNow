@@ -1786,7 +1786,20 @@ async function loadNowScreening() {
     );
   }
 
-  if (nsCards.length > 0) {
+  // A Now Playing/Now Screening card with no real poster art (couldn't be found via TMDB,
+  // the media server, or Apple TV's own artwork) would otherwise fall back to a generic
+  // "no poster available" placeholder image if shown — rather than surface that placeholder,
+  // treat it as if nothing's playing here and let the normal on-demand rotation continue
+  // instead. Sports cards have no poster image at all (they render team logos directly as
+  // real content, not a background-image), so they're never subject to this. Deliberately a
+  // separate variable from nsCards — other logic later in this file (Awtrix notifications,
+  // excluding now-playing titles from the on-demand rotation) still needs the true, unfiltered
+  // list of what's actually playing.
+  const displayableNsCards = nsCards.filter(
+    (c) => c.mediaType === "sports" || (c.posterURL && String(c.posterURL).trim() !== "")
+  );
+
+  if (displayableNsCards.length > 0) {
     // check for theater mode and enable
     if(loadedSettings.theaterRoomMode !== undefined && loadedSettings.theaterRoomMode == 'true' && theaterMode !== true){
       theaterOn();
@@ -1794,10 +1807,10 @@ async function loadNowScreening() {
 
     if (loadedSettings.pinNS !== "true") {
       if (loadedSettings.shuffleSlides !== undefined && loadedSettings.shuffleSlides == "true") {
-        mCards = nsCards.concat(librarySlideCards.concat(csCards.concat(csrCards).concat(cslCards).concat(picCards).concat(linkCards).concat(csbCards).concat(trivCards)).sort(() => Math.random() - 0.5));
+        mCards = displayableNsCards.concat(librarySlideCards.concat(csCards.concat(csrCards).concat(cslCards).concat(picCards).concat(linkCards).concat(csbCards).concat(trivCards)).sort(() => Math.random() - 0.5));
       }
       else {
-        mCards = nsCards.concat(librarySlideCards);
+        mCards = displayableNsCards.concat(librarySlideCards);
         mCards = mCards.concat(picCards);
         mCards = mCards.concat(csCards);
         mCards = mCards.concat(csrCards);
@@ -1810,11 +1823,11 @@ async function loadNowScreening() {
     }
     else {
       // if only one item is playing, then disable sound.
-      if (pinnedMode == true && nsCards.length == 1) {
-        nsCards[0].theme = "";
+      if (pinnedMode == true && displayableNsCards.length == 1) {
+        displayableNsCards[0].theme = "";
       }
 
-      mCards = nsCards;
+      mCards = displayableNsCards;
 
       if (pinnedMode == false) {
         pinnedMode = true;
