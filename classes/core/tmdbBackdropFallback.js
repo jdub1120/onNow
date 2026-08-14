@@ -255,6 +255,57 @@ async function searchByTitle(apiKey, title, yearStr, isTv, imageField = "backdro
 }
 
 /**
+ * When Apple TV's mediaType guess isn't trustworthy (no season/episode metadata reported, so
+ * "movie" is just a default rather than a real signal), decide movie vs TV by searching both
+ * and comparing which has the more clearly-correct top result — an exact (case-insensitive)
+ * title match wins first, popularity breaks any remaining tie/absence of an exact match.
+ *
+ * This is what catches titles like "Silo": there's a real, valid 2014 Argentine documentary
+ * by that exact name, so a movie-only search "succeeds" and stops there, never trying TV at
+ * all — even though the vastly more popular Apple TV+ series of the same name was actually
+ * playing. Comparing both types' results directly (instead of only falling back when the
+ * guessed type finds nothing) picks the right one.
+ */
+async function decideIsTv(apiKey, title, year, guessedIsTv) {
+  const q = String(title || "").trim();
+  if (!q) return guessedIsTv;
+  const cacheKey = `decide:${q}|${year || ""}`;
+  const cached = cacheGet(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const y = parseInt(String(year || "").slice(0, 4), 10);
+  async function topResult(isTv) {
+    const params = { api_key: apiKey, query: q, include_adult: false, page: 1 };
+    if (!isNaN(y) && y > 1800) {
+      if (isTv) params.first_air_date_year = y;
+      else params.year = y;
+    }
+    try {
+      const d = await fetchJson(`${TMDB_BASE}${isTv ? "/search/tv" : "/search/movie"}`, params);
+      return (d && d.results && d.results[0]) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const [movieTop, tvTop] = await Promise.all([topResult(false), topResult(true)]);
+  const qNorm = q.toLowerCase();
+  const movieExact = !!movieTop && String(movieTop.title || "").toLowerCase() === qNorm;
+  const tvExact = !!tvTop && String(tvTop.name || "").toLowerCase() === qNorm;
+
+  let decided = guessedIsTv;
+  if (movieExact !== tvExact) {
+    decided = tvExact;
+  } else if (movieTop || tvTop) {
+    const moviePop = (movieTop && movieTop.popularity) || 0;
+    const tvPop = (tvTop && tvTop.popularity) || 0;
+    decided = tvPop > moviePop;
+  }
+  cacheSet(cacheKey, decided);
+  return decided;
+}
+
+/**
  * Resolve a TMDB image URL for movies or TV using ids or title search.
  * Skips music-only types. Defaults to the backdrop (wide) image; pass
  * `imageField: "poster_path"` for the vertical poster instead.
@@ -267,7 +318,7 @@ async function resolveTmdbBackdropImageUrl(ctx) {
   if (!apiKey) return null;
   const mt = String(ctx.mediaType || "").toLowerCase();
   if (mt === "album" || mt === "track" || mt === "artist") return null;
-  const isTv = mt === "show" || mt === "series" || mt === "episode";
+  const guessedIsTv = mt === "show" || mt === "series" || mt === "episode";
   const imageField = ctx.imageField || "backdrop_path";
 
   const tmdbRaw = ctx.tmdbId;
@@ -276,7 +327,7 @@ async function resolveTmdbBackdropImageUrl(ctx) {
       ? parseInt(String(tmdbRaw).replace(/\D/g, ""), 10)
       : NaN;
   if (!isNaN(tmdbNum) && tmdbNum > 0) {
-    const u = await getDetailsBackdrop(apiKey, tmdbNum, isTv, imageField);
+    const u = await getDetailsBackdrop(apiKey, tmdbNum, guessedIsTv, imageField);
     if (u) return u;
   }
 
@@ -285,7 +336,7 @@ async function resolveTmdbBackdropImageUrl(ctx) {
     if (u) return u;
   }
 
-  if (isTv && ctx.tvdbId) {
+  if (guessedIsTv && ctx.tvdbId) {
     const u = await findByTvdb(apiKey, ctx.tvdbId, imageField);
     if (u) return u;
   }
@@ -294,6 +345,13 @@ async function resolveTmdbBackdropImageUrl(ctx) {
     ctx.year != null && ctx.year !== ""
       ? String(ctx.year).slice(0, 4)
       : "";
+  // ctx.typeConfident is only ever set false by Apple TV, whose mediaType guess has no real
+  // signal behind it when pyatv doesn't report season/episode — see decideIsTv(). Every other
+  // caller (Plex/Jellyfin/Emby/Kodi) knows the real type from the media server's own metadata,
+  // so this stays a no-op for them.
+  const isTv = ctx.typeConfident === false
+    ? await decideIsTv(apiKey, ctx.title, year, guessedIsTv)
+    : guessedIsTv;
   const primary = await searchByTitle(apiKey, ctx.title, year, isTv, imageField, ctx.runtimeMinutes);
   if (primary) return primary;
   // Apple TV's mediaType guess (movie vs. show) rests entirely on whether pyatv reports
@@ -325,6 +383,7 @@ async function cacheTmdbBannerIfNeeded(p) {
     imdbId: p.imdbId,
     tvdbId: p.tvdbId,
     runtimeMinutes: p.runtimeMinutes,
+    typeConfident: p.typeConfident,
   });
   if (!url) return;
   try {
@@ -361,6 +420,7 @@ async function cacheTmdbPosterIfNeeded(p) {
     year: p.year,
     imageField: "poster_path",
     runtimeMinutes: p.runtimeMinutes,
+    typeConfident: p.typeConfident,
   });
   if (!url) {
     console.log(
@@ -454,10 +514,13 @@ async function resolveTmdbRating(ctx) {
   if (!apiKey) return null;
   const mt = String(ctx.mediaType || "").toLowerCase();
   if (mt === "album" || mt === "track" || mt === "artist") return null;
-  const isTv = mt === "show" || mt === "series" || mt === "episode";
+  const guessedIsTv = mt === "show" || mt === "series" || mt === "episode";
   const q = String(ctx.title || "").trim();
   if (!q) return null;
 
+  const isTv = ctx.typeConfident === false
+    ? await decideIsTv(apiKey, q, ctx.year, guessedIsTv)
+    : guessedIsTv;
   const primary = await attemptTmdbRating(apiKey, q, ctx.year, ctx.runtimeMinutes, isTv);
   if (primary) return primary;
   // Apple TV's mediaType guess rests entirely on whether pyatv reports season/episode
@@ -479,10 +542,13 @@ async function resolveTmdbContentRating(ctx) {
   if (!apiKey) return null;
   const mt = String(ctx.mediaType || "").toLowerCase();
   if (mt === "album" || mt === "track" || mt === "artist") return null;
-  const isTv = mt === "show" || mt === "series" || mt === "episode";
+  const guessedIsTv = mt === "show" || mt === "series" || mt === "episode";
   const q = String(ctx.title || "").trim();
   if (!q) return null;
 
+  const isTv = ctx.typeConfident === false
+    ? await decideIsTv(apiKey, q, ctx.year, guessedIsTv)
+    : guessedIsTv;
   const primary = await attemptTmdbContentRating(apiKey, q, ctx.year, ctx.runtimeMinutes, isTv);
   if (primary) return primary;
   // Apple TV's mediaType guess rests entirely on whether pyatv reports season/episode

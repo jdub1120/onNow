@@ -300,6 +300,11 @@ class AppleTvProvider {
       posterFileName: posterFile,
       medCard,
       cacheImage: (url, fn) => core.CacheImage(url, fn),
+      // pyatv only reports season/episode for some apps — when it doesn't, "movie" here is
+      // just a default, not a real signal, and can false-match an unrelated movie that
+      // happens to share a TV show's title (e.g. "Silo" the 2014 documentary vs. the Apple
+      // TV+ series) — see decideIsTv() in tmdbBackdropFallback.js.
+      typeConfident: isEpisode,
     });
 
     // Blurred backdrop fill shown behind the (portrait) poster on landscape displays —
@@ -314,6 +319,7 @@ class AppleTvProvider {
       bannerFileName: backdropFile,
       medCard,
       cacheImage: (url, fn) => core.CacheImage(url, fn),
+      typeConfident: isEpisode,
     });
 
     if (!medCard.posterURL && state.hasArtwork) {
@@ -337,6 +343,7 @@ class AppleTvProvider {
       mediaType: isEpisode ? "episode" : medCard.mediaType,
       title: stripEditionSuffix(medCard.title),
       runtimeMinutes,
+      typeConfident: isEpisode,
     };
     try {
       const rating = await tmdbBackdropFallback.resolveTmdbRating(ctx);
