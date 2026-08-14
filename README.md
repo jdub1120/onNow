@@ -178,7 +178,13 @@ For displays where the sleep timer should also power off the screen itself (not 
 
 After upgrading to a new app version, a red "new features" banner appears on the main display and settings pages until you open **Settings** and acknowledge it. Your choice is stored in `settings.json` and the banner reappears on the next version bump.
 
-For automated container updates, consider [Watchtower](https://containrrr.dev/watchtower/) or your stack's own update policy.
+**Automatic updates:** rather than manually pulling and recreating the container every time a new image is published, add [`docker-compose.watchtower.example.yml`](docker-compose.watchtower.example.yml) to your stack:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.watchtower.example.yml up -d
+```
+
+This runs [Watchtower](https://containrrr.dev/watchtower/), scoped to only the `onnow` container, checking hourly (configurable) and automatically pulling + recreating it when a new image is published — no manual pull/replace step needed.
 
 ---
 

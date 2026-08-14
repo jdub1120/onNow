@@ -1,0 +1,29 @@
+# Example: auto-update the onnow container when a new jdub1120/onnow:latest image is
+# published, without having to manually pull/recreate it yourself.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.watchtower.example.yml up -d
+#
+# Watchtower needs access to the Docker socket to pull images and recreate containers on
+# your behalf — scoped here to ONLY the "onnow" container (passed as the command argument)
+# so it won't touch any other containers on your host, even though the socket technically
+# grants it control over all of them.
+#
+# WATCHTOWER_POLL_INTERVAL is in seconds (3600 = hourly). To force an immediate check
+# instead of waiting for the next poll, restart the watchtower container:
+#   docker restart watchtower
+
+version: "3.8"
+
+services:
+  watchtower:
+    image: containrrr/watchtower
+    container_name: watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      TZ: "America/Chicago"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_POLL_INTERVAL: "3600"
+    command: onnow
