@@ -175,6 +175,7 @@ class Settings {
     this.links = DEFAULT_SETTINGS.links;
     this.rotate = DEFAULT_SETTINGS.rotate;
     this.excludeLibs = DEFAULT_SETTINGS.excludeLibs;
+    this.excludeTitles = DEFAULT_SETTINGS.excludeTitles;
     this.posterCacheRefreshMins = DEFAULT_SETTINGS.posterCacheRefreshMins;
     this.posterCacheMinAgeBeforeChangeCheckMins =
       DEFAULT_SETTINGS.posterCacheMinAgeBeforeChangeCheckMins;
@@ -1112,6 +1113,8 @@ class Settings {
     this.rotate = toSettingsBoolStr(jsonObject.rotate, cs.rotate ?? DEFAULT_SETTINGS.rotate);
     if (jsonObject.excludeLibs) this.excludeLibs = jsonObject.excludeLibs;
     else this.excludeLibs = cs.excludeLibs;
+    if (jsonObject.excludeTitles) this.excludeTitles = jsonObject.excludeTitles;
+    else this.excludeTitles = cs.excludeTitles;
     if (
       jsonObject.posterCacheRefreshMins !== undefined &&
       jsonObject.posterCacheRefreshMins !== null &&

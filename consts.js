@@ -184,6 +184,8 @@ const DEFAULT_SETTINGS = {
   enableLinks: "false",
   links: "",
   excludeLibs: "",
+  /** Comma-separated title keywords to hide from the on-demand/library-slide rotation (case-insensitive substring match). Does not affect Now Playing/Now Screening. */
+  excludeTitles: "",
   /** Minutes between poster DB/cache refresh checks; 0 = disabled. Stale entries re-download from stored URL or are dropped. */
   posterCacheRefreshMins: 0,
   /** Minimum minutes since a poster row was last updated before we check the media server for removal or re-download the image. 0 = no extra wait (only the refresh interval applies to image checks). */

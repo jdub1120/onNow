@@ -1403,10 +1403,30 @@ async function buildTmdbNowShowingListCards() {
 }
 
 /** Library-style slides: cached poster DB first when enabled; live on-demand only as backup. */
+/**
+ * Case-insensitive substring exclude for the on-demand/library-slide rotation only (the
+ * "Exclude titles" setting) — e.g. hiding specific kids' titles while still allowing the
+ * rest of a mixed library through. Deliberately not applied to Now Playing/Now Screening,
+ * which has its own separate "Exclude libraries" filter.
+ */
+function filterExcludedTitles(cards) {
+  const raw = loadedSettings ? loadedSettings.excludeTitles : "";
+  if (!raw || String(raw).trim() === "") return cards;
+  const needles = String(raw)
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (needles.length === 0) return cards;
+  return cards.filter((c) => {
+    const title = String((c && c.title) || "").toLowerCase();
+    return !needles.some((n) => title.includes(n));
+  });
+}
+
 function buildLibrarySlideDeckFromPosterCache() {
   // Master ON-DEMAND toggle must gate both live fetches and cache-backed library slides.
   if (!isOnDemandEnabled) return [];
-  if (!preferCachedPostersEnabled()) return odCards;
+  if (!preferCachedPostersEnabled()) return filterExcludedTitles(odCards);
   const kind = loadedSettings
     ? getMediaServerKind(loadedSettings.mediaServerType)
     : "";
@@ -1414,8 +1434,8 @@ function buildLibrarySlideDeckFromPosterCache() {
     primaryCachedPosterSlideCount(),
     kind
   );
-  if (cached.length > 0) return cached;
-  return odCards;
+  if (cached.length > 0) return filterExcludedTitles(cached);
+  return filterExcludedTitles(odCards);
 }
 
 /**
@@ -6097,6 +6117,7 @@ app.post(
       links: req.body.links,
       rotate: req.body.rotate,
       excludeLibs: req.body.excludeLibs,
+      excludeTitles: req.body.excludeTitles,
       posterCacheRefreshMins: (() => {
         const raw = req.body.posterCacheRefreshMins;
         if (raw === undefined || raw === null || raw === "") return 0;
