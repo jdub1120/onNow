@@ -1760,6 +1760,20 @@ async function loadNowScreening() {
           tmdbApiKey: loadedSettings.tmdbApiKey,
         });
         const atvCards = await atv.GetNowScreening(loadedSettings.hideUser, loadedSettings.filterDevices);
+        // The media server (Plex/Jellyfin/Emby/Kodi) session list and the Apple TV sidecar poll
+        // the SAME physical device independently — if you're watching via the actual media-
+        // server app installed on the Apple TV (rather than a browser/phone client), both sides
+        // legitimately detect it, producing two cards for the same title. Drop the media
+        // server's copy in favor of the Apple TV one (richer data: live device name, its own
+        // artwork resolution, sports/music layouts) whenever their titles match.
+        if (atvCards.length > 0 && nsCards.length > 0) {
+          const atvTitles = new Set(
+            atvCards.map((c) => String((c && c.title) || "").trim().toLowerCase()).filter(Boolean)
+          );
+          nsCards = nsCards.filter(
+            (c) => !atvTitles.has(String((c && c.title) || "").trim().toLowerCase())
+          );
+        }
         nsCards = nsCards.concat(atvCards);
       } catch (err) {
         console.log(new Date().toLocaleString() + " *Now Scrn. - Apple TV: " + dumpError(err));
