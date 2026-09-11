@@ -176,6 +176,7 @@ class Settings {
     this.rotate = DEFAULT_SETTINGS.rotate;
     this.excludeLibs = DEFAULT_SETTINGS.excludeLibs;
     this.excludeTitles = DEFAULT_SETTINGS.excludeTitles;
+    this.pinnedSportsEventId = DEFAULT_SETTINGS.pinnedSportsEventId;
     this.posterCacheRefreshMins = DEFAULT_SETTINGS.posterCacheRefreshMins;
     this.posterCacheMinAgeBeforeChangeCheckMins =
       DEFAULT_SETTINGS.posterCacheMinAgeBeforeChangeCheckMins;
@@ -1115,6 +1116,8 @@ class Settings {
     else this.excludeLibs = cs.excludeLibs;
     if (jsonObject.excludeTitles) this.excludeTitles = jsonObject.excludeTitles;
     else this.excludeTitles = cs.excludeTitles;
+    if (jsonObject.pinnedSportsEventId) this.pinnedSportsEventId = jsonObject.pinnedSportsEventId;
+    else this.pinnedSportsEventId = cs.pinnedSportsEventId;
     if (
       jsonObject.posterCacheRefreshMins !== undefined &&
       jsonObject.posterCacheRefreshMins !== null &&

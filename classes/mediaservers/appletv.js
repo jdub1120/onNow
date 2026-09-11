@@ -6,6 +6,7 @@ const tmdbBackdropFallback = require("./../core/tmdbBackdropFallback");
 const util = require("./../core/utility");
 const appleTvDevices = require("./../core/appleTvDevices");
 const liveSportsLookup = require("./../core/liveSportsLookup");
+const sportsCardBuilder = require("./../core/sportsCardBuilder");
 
 const ACTIVE_DEVICE_STATES = ["Playing", "Seeking", "Loading"];
 
@@ -29,18 +30,6 @@ const pausedSince = new Map(); // device identifier -> { since: number, contentK
  */
 function stripEditionSuffix(title) {
   return String(title || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
-}
-
-/** 7 -> "7th", 1 -> "1st", 2 -> "2nd", 3 -> "3rd" (handles 11th/12th/13th correctly too). */
-function ordinal(n) {
-  const v = n % 100;
-  if (v >= 11 && v <= 13) return n + "th";
-  switch (n % 10) {
-    case 1: return n + "st";
-    case 2: return n + "nd";
-    case 3: return n + "rd";
-    default: return n + "th";
-  }
 }
 
 /** Matches EmbyJellyfinBase.ratingColour / posterMetadataDb's content-rating pill coloring. */
@@ -175,39 +164,8 @@ class AppleTvProvider {
         }
         if (matchup) {
           isSportsCard = true;
-          medCard.mediaType = "sports";
-          medCard.title = matchup.away.shortDisplayName + " at " + matchup.home.shortDisplayName;
+          sportsCardBuilder.applySportsFields(medCard, matchup);
           medCard.network = state.artist || "";
-          medCard.sportsLeague = matchup.league;
-          medCard.sportsAwayName = matchup.away.shortDisplayName || matchup.away.displayName;
-          medCard.sportsAwayColor = matchup.away.color || "#333333";
-          medCard.sportsHomeName = matchup.home.shortDisplayName || matchup.home.displayName;
-          medCard.sportsHomeColor = matchup.home.color || "#333333";
-          medCard.sportsIsLive = !!matchup.isLive;
-          // Only a live-scoreboard match carries a real score/game state — a replay match
-          // (isLive false) has neither, so the card just keeps showing "VS".
-          medCard.sportsGameStarted = matchup.isLive && matchup.gameState !== "pre";
-          medCard.sportsGameFinal = matchup.gameState === "post";
-          medCard.sportsAwayScore = matchup.isLive ? String(matchup.away.score || "0") : "";
-          medCard.sportsHomeScore = matchup.isLive ? String(matchup.home.score || "0") : "";
-          // Inning/outs are baseball-specific — other sports have their own equivalents
-          // (quarter/period, etc.) that aren't wired up yet, so this only fires for MLB.
-          if (matchup.isLive && medCard.sportsGameStarted && matchup.league === "mlb") {
-            medCard.sportsInningHalf = matchup.inningHalf || "top";
-            medCard.sportsInningOrdinal = matchup.inningNumber != null ? ordinal(matchup.inningNumber) : "";
-            // Bases/outs are meaningless once the game's over (they'd otherwise stay frozen at
-            // whatever the last play was) — only carry them while truly in progress.
-            if (!medCard.sportsGameFinal) {
-              medCard.sportsOuts = matchup.outs != null ? matchup.outs : null;
-              medCard.sportsOnFirst = !!matchup.onFirst;
-              medCard.sportsOnSecond = !!matchup.onSecond;
-              medCard.sportsOnThird = !!matchup.onThird;
-            }
-          }
-          // Distinctive value (no other content uses it) so the client's Resize() can
-          // recognize a sports card and switch to the wide two-logo layout, the same way
-          // ar === 1 already signals square album art.
-          medCard.posterAR = 0.5;
           await this.resolveSportsArt(medCard, dev, matchup);
         } else {
           medCard.title = state.title || "";
@@ -251,26 +209,7 @@ class AppleTvProvider {
   /** Downloads/caches both teams' logos so the sports matchup card has local, stable image URLs. */
   async resolveSportsArt(medCard, dev, matchup) {
     const safeId = String(dev.identifier || "").replace(/[^a-zA-Z0-9]/g, "");
-    const safeAway = String(matchup.away.abbreviation || matchup.away.shortDisplayName || "away")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-");
-    const safeHome = String(matchup.home.abbreviation || matchup.home.shortDisplayName || "home")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-");
-    const awayFile = `appletv-sports-${safeId}-${matchup.league}-${safeAway}.png`;
-    const homeFile = `appletv-sports-${safeId}-${matchup.league}-${safeHome}.png`;
-    try {
-      if (matchup.away.logo) {
-        await core.CacheImage(matchup.away.logo, awayFile);
-        medCard.sportsAwayLogo = "/imagecache/" + awayFile;
-      }
-      if (matchup.home.logo) {
-        await core.CacheImage(matchup.home.logo, homeFile);
-        medCard.sportsHomeLogo = "/imagecache/" + homeFile;
-      }
-    } catch (e) {
-      /* card still renders with team names/colors even without logos */
-    }
+    await sportsCardBuilder.cacheSportsLogos(medCard, matchup, `appletv-sports-${safeId}`);
   }
 
   async resolvePoster(medCard, dev, state, isEpisode) {

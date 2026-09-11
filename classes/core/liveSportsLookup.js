@@ -180,6 +180,71 @@ function bestTeamMatch(candidate, teams) {
 }
 
 /**
+ * Parses a single raw ESPN scoreboard event into the "matchup" shape used throughout this
+ * module and by the sports card builder — shared by matchFromScoreboard's title-matching loop,
+ * fetchGameById() (direct lookup by event id, for the manually-pinned sports game feature), and
+ * fetchTodaysGames() (the settings-page game picker). Returns null for malformed events (not
+ * exactly 2 competitors) rather than throwing, since a single bad event shouldn't break scanning
+ * the rest of a scoreboard.
+ */
+function matchupFromEvent(league, event) {
+  const competition = event.competitions && event.competitions[0];
+  if (!competition || !Array.isArray(competition.competitors)) return null;
+  const teams = competition.competitors.map(teamFromCompetitor);
+  if (teams.length !== 2) return null;
+  const [t0, t1] = teams;
+  const home = teams.find((t) => t.homeAway === "home") || t1;
+  const away = teams.find((t) => t.homeAway === "away") || t0;
+  // "pre" = not started yet (scores are meaningless placeholders at this point), "in" /
+  // "post" = started or finished — either way there's a real score worth showing.
+  const statusType = event.status && event.status.type;
+  const gameState = (statusType && statusType.state) || "pre";
+  // period = inning number; "Top"/"Bottom" isn't broken out as its own field, so it's
+  // read off the detail text ESPN already formats for display (e.g. "Top 7th"). Baseball
+  // (inning/outs) only — other sports have their own period/clock equivalents that aren't
+  // wired up yet (appletv.js scopes all of this to league === "mlb").
+  const inningNumber = (event.status && event.status.period) || null;
+  const inningHalf = /^top/i.test((statusType && statusType.detail) || "") ? "top" : "bottom";
+  const situation = competition.situation || {};
+  const outs = typeof situation.outs === "number" ? situation.outs : null;
+  const onFirst = !!situation.onFirst;
+  const onSecond = !!situation.onSecond;
+  const onThird = !!situation.onThird;
+  return {
+    id: event.id != null ? String(event.id) : "",
+    league,
+    eventName: event.name || away.displayName + " at " + home.displayName,
+    home,
+    away,
+    isLive: true,
+    gameState,
+    inningNumber,
+    inningHalf,
+    outs,
+    onFirst,
+    onSecond,
+    onThird,
+    statusDetail: (statusType && (statusType.shortDetail || statusType.detail)) || "",
+    startTime: event.date || "",
+  };
+}
+
+/**
+ * The scoreboard endpoint only exposes a single plain logo per team (no "dark" variant) —
+ * cross-reference against that league's (cached) team list by id to pick up pickLogo()'s
+ * preferred dark logo for the two teams in this matchup. Mutates matchup.away/home.logo in
+ * place when a better logo is found.
+ */
+async function enrichLogos(sport, league, matchup) {
+  const teams = await fetchTeamList(sport, league);
+  const byId = new Map(teams.map((t) => [t.id, t]));
+  const awayFull = byId.get(matchup.away.id);
+  const homeFull = byId.get(matchup.home.id);
+  if (awayFull && awayFull.logo) matchup.away.logo = awayFull.logo;
+  if (homeFull && homeFull.logo) matchup.home.logo = homeFull.logo;
+}
+
+/**
  * Checks today's scoreboard for a live/scheduled/just-finished game matching both names —
  * searches every league and keeps the single best-scoring match rather than stopping at the
  * first league that matches at all, so e.g. a basketball game doesn't get resolved against NFL
@@ -191,55 +256,84 @@ async function matchFromScoreboard(nameA, nameB) {
   for (const { sport, league } of LEAGUES) {
     const events = await fetchScoreboard(sport, league);
     for (const event of events) {
-      const competition = event.competitions && event.competitions[0];
-      if (!competition || !Array.isArray(competition.competitors)) continue;
-      const teams = competition.competitors.map(teamFromCompetitor);
-      if (teams.length !== 2) continue;
-      const [t0, t1] = teams;
+      const matchup = matchupFromEvent(league, event);
+      if (!matchup) continue;
 
-      const direct = Math.min(teamMatchScore(nameA, t0), teamMatchScore(nameB, t1));
-      const swapped = Math.min(teamMatchScore(nameA, t1), teamMatchScore(nameB, t0));
+      // Matched against the two team objects directly (not yet caring which is home/away) —
+      // "direct"/"swapped" covers both possible pairings regardless of which team ESPN lists
+      // first in the raw competitors array.
+      const direct = Math.min(teamMatchScore(nameA, matchup.away), teamMatchScore(nameB, matchup.home));
+      const swapped = Math.min(teamMatchScore(nameA, matchup.home), teamMatchScore(nameB, matchup.away));
       const score = Math.max(direct, swapped);
       if (score <= 0) continue;
 
       if (!best || score > best.score) {
-        const home = teams.find((t) => t.homeAway === "home") || t1;
-        const away = teams.find((t) => t.homeAway === "away") || t0;
-        // "pre" = not started yet (scores are meaningless placeholders at this point), "in" /
-        // "post" = started or finished — either way there's a real score worth showing.
-        const statusType = event.status && event.status.type;
-        const gameState = (statusType && statusType.state) || "pre";
-        // period = inning number; "Top"/"Bottom" isn't broken out as its own field, so it's
-        // read off the detail text ESPN already formats for display (e.g. "Top 7th"). Baseball
-        // (inning/outs) only — other sports have their own period/clock equivalents that aren't
-        // wired up yet (appletv.js scopes all of this to league === "mlb").
-        const inningNumber = (event.status && event.status.period) || null;
-        const inningHalf = /^top/i.test((statusType && statusType.detail) || "") ? "top" : "bottom";
-        const situation = competition.situation || {};
-        const outs = typeof situation.outs === "number" ? situation.outs : null;
-        const onFirst = !!situation.onFirst;
-        const onSecond = !!situation.onSecond;
-        const onThird = !!situation.onThird;
-        best = {
-          score, league, eventName: event.name || nameA + " vs " + nameB, home, away,
-          isLive: true, gameState, inningNumber, inningHalf, outs, onFirst, onSecond, onThird,
-        };
+        best = { ...matchup, score };
         bestSport = sport;
       }
     }
   }
-  // The scoreboard endpoint only exposes a single plain logo per team (no "dark" variant) —
-  // cross-reference the matched teams against that league's (cached) team list by id to pick
-  // up pickLogo()'s preferred dark logo for the teams that actually matched.
   if (best) {
-    const teams = await fetchTeamList(bestSport, best.league);
-    const byId = new Map(teams.map((t) => [t.id, t]));
-    const awayFull = byId.get(best.away.id);
-    const homeFull = byId.get(best.home.id);
-    if (awayFull && awayFull.logo) best.away.logo = awayFull.logo;
-    if (homeFull && homeFull.logo) best.home.logo = homeFull.logo;
+    await enrichLogos(bestSport, best.league, best);
   }
   return best;
+}
+
+/**
+ * Direct lookup of a single game by its ESPN event id — for the manually-pinned sports game
+ * feature (settings-selected, not detected from a Now Playing title). Returns null if the id
+ * isn't on today's scoreboard at all (e.g. it's rolled off to a different day), which the
+ * caller treats as "this game is gone, clear the pin."
+ */
+async function fetchGameById(sport, league, eventId) {
+  const events = await fetchScoreboard(sport, league);
+  const event = events.find((e) => String(e.id) === String(eventId));
+  if (!event) return null;
+  const matchup = matchupFromEvent(league, event);
+  if (!matchup) return null;
+  await enrichLogos(sport, league, matchup);
+  return matchup;
+}
+
+/**
+ * Lightweight list of every game on today's scoreboard for a league, for the settings-page game
+ * picker — logos included (cheap after the first call; the team list itself is cached 24h) so
+ * the picker can show real team marks, not just names.
+ */
+async function fetchTodaysGames(sport, league) {
+  const events = await fetchScoreboard(sport, league);
+  const teams = await fetchTeamList(sport, league);
+  const byId = new Map(teams.map((t) => [t.id, t]));
+  const games = [];
+  for (const event of events) {
+    const matchup = matchupFromEvent(league, event);
+    if (!matchup) continue;
+    const awayFull = byId.get(matchup.away.id);
+    const homeFull = byId.get(matchup.home.id);
+    games.push({
+      id: matchup.id,
+      league: matchup.league,
+      eventName: matchup.eventName,
+      gameState: matchup.gameState,
+      statusDetail: matchup.statusDetail,
+      startTime: matchup.startTime,
+      away: {
+        name: matchup.away.shortDisplayName || matchup.away.displayName,
+        abbreviation: matchup.away.abbreviation,
+        color: matchup.away.color,
+        score: matchup.away.score,
+        logo: (awayFull && awayFull.logo) || matchup.away.logo || "",
+      },
+      home: {
+        name: matchup.home.shortDisplayName || matchup.home.displayName,
+        abbreviation: matchup.home.abbreviation,
+        color: matchup.home.color,
+        score: matchup.home.score,
+        logo: (homeFull && homeFull.logo) || matchup.home.logo || "",
+      },
+    });
+  }
+  return games;
 }
 
 /**
@@ -282,4 +376,4 @@ async function fetchMatchupInfo(title) {
   return matchFromTeamLists(nameA, nameB);
 }
 
-module.exports = { fetchMatchupInfo, splitMatchupTitle };
+module.exports = { fetchMatchupInfo, splitMatchupTitle, fetchGameById, fetchTodaysGames };

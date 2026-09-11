@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Cache-control" content="public">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <script src="https://code.jquery.com/jquery-3.4.1.slim.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.12.9/umd/popper.min.js" integrity="sha384-ApNbgh9B+Y1QKtv3Rn7W3mgPxhU9K/ScQsAP7hUibX39j7fakFPskvXusvfa0b4Q" crossorigin="anonymous"></script>
+  <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.4.1/js/bootstrap.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/4.4.1/css/bootstrap.min.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="<%=baseUrl%>/css/settings-styles.css">
+  <link rel="stylesheet" href="<%=baseUrl%>/css/light.min.css">
+  <link rel="stylesheet" href="<%=baseUrl%>/css/font-awesome.min.css">
+  <title>OnNow — Sports</title>
+  <link rel="shortcut icon" type="image/png" href="<%=baseUrl%>/favicons/favicon.ico" />
+</head>
+<body>
+  <%if(!user.valid){%><script language='javascript'>
+    window.location.href = '<%=baseUrl%>/logon';
+  </script><%}%>
+  <%- include('new-features-banner.ejs') %>
+  <div class="container">
+    <nav aria-label="breadcrumb" class="main-breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="<%=baseUrl%>/">OnNow</a></li>
+        <li class="breadcrumb-item"><a href="<%=baseUrl%>/settings">Settings</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Sports</li>
+      </ol>
+    </nav>
+    <div class="row gutters-sm">
+      <div class="col-md-4 d-none d-md-block">
+        <div class="card">
+          <div class="card-body">
+            <nav class="nav flex-column nav-pills nav-gap-y-1">
+              <a href="<%=baseUrl%>/settings" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-cog"></i><span class="menu">Settings</span>
+              </a>
+              <a href="<%=baseUrl%>/settings/sync" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-sync"></i><span class="menu">Sync</span>
+              </a>
+              <a href="<%=baseUrl%>/settings/now-showing" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-film"></i><span class="menu">Now Showing</span>
+              </a>
+              <a href="<%=baseUrl%>/settings/appletv" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-tv"></i><span class="menu">Apple TV</span>
+              </a>
+              <a href="<%=baseUrl%>/settings/sports" class="nav-item nav-link has-icon nav-link-faded active">
+                <i class="fal fa-football-ball"></i><span class="menu">Sports</span>
+              </a>
+              <a href="<%=baseUrl%>/settings/ads" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-bullhorn"></i><span class="menu">Ads</span>
+              </a>
+              <a href="<%=baseUrl%>/settings/holidays" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-snowflake"></i><span class="menu">Holidays</span>
+              </a>
+              <a href="<%=baseUrl%>/settings/tmdb-api" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-key"></i><span class="menu">TMDB API</span>
+              </a>
+              <a href="<%=baseUrl%>/settings/cache" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-database"></i><span class="menu">Cache</span>
+              </a>
+              <a href="<%=baseUrl%>/debug" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-debug"></i><span class="menu">Debug</span>
+              </a>
+              <a href="<%=baseUrl%>/settings#about" class="nav-item nav-link has-icon nav-link-faded">
+                <i class="fal fa-person-sign"></i><span class="menu">About</span>
+              </a>
+            </nav>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-8">
+        <div class="card">
+          <div class="card-header border-bottom mb-3 d-flex d-md-none">
+            <ul class="nav nav-tabs card-header-tabs nav-gap-x-1" role="tablist">
+              <li class="nav-item"><a href="<%=baseUrl%>/settings" class="nav-link has-icon"><i class="fal fa-cog"></i></a></li>
+              <li class="nav-item"><a href="<%=baseUrl%>/settings/sync" class="nav-link has-icon"><i class="fal fa-sync"></i></a></li>
+              <li class="nav-item"><a href="<%=baseUrl%>/settings/cache" class="nav-link has-icon"><i class="fal fa-database"></i></a></li>
+              <li class="nav-item"><a href="<%=baseUrl%>/settings/now-showing" class="nav-link has-icon"><i class="fal fa-film"></i></a></li>
+              <li class="nav-item"><a href="<%=baseUrl%>/settings/appletv" class="nav-link has-icon"><i class="fal fa-tv"></i></a></li>
+              <li class="nav-item"><a href="<%=baseUrl%>/settings/sports" class="nav-link has-icon active"><i class="fal fa-football-ball"></i></a></li>
+              <li class="nav-item"><a href="<%=baseUrl%>/settings/ads" class="nav-link has-icon"><i class="fal fa-bullhorn"></i></a></li>
+              <li class="nav-item"><a href="<%=baseUrl%>/settings/holidays" class="nav-link has-icon"><i class="fal fa-snowflake"></i></a></li>
+              <li class="nav-item"><a href="<%=baseUrl%>/settings/tmdb-api" class="nav-link has-icon"><i class="fal fa-key"></i></a></li>
+              <li class="nav-item"><a href="<%=baseUrl%>/debug" class="nav-link has-icon"><i class="fal fa-debug"></i></a></li>
+              <li class="nav-item ml-auto"><a href="<%=baseUrl%>/settings#about" class="nav-link has-icon"><i class="fal fa-person-sign"></i></a></li>
+            </ul>
+          </div>
+          <div class="card-body">
+            <h4 class="mb-3">Live Sports (NFL)</h4>
+            <p class="text-muted">Pick a live or upcoming NFL game to show as a matchup poster (team logos + live score), taking priority over your regular Now Playing/rotating posters until you turn it off — or, if you leave it, until the game ends (shows "Final" briefly, then automatically returns to your normal display).</p>
+
+            <div id="sportsNotice"></div>
+
+            <div id="pinnedGameCard" class="d-none border rounded p-3 mb-4 bg-light">
+              <h6 class="text-uppercase text-muted small mb-2">Currently pinned</h6>
+              <div id="pinnedGameContent" class="d-flex align-items-center justify-content-between flex-wrap"></div>
+            </div>
+
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <h5 class="mb-0">Today's games</h5>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="refreshGamesBtn">Refresh</button>
+            </div>
+            <div id="gamesList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var baseUrl = <%- JSON.stringify(baseUrl) %>;
+      var noticeEl = document.getElementById("sportsNotice");
+      var pinnedCardEl = document.getElementById("pinnedGameCard");
+      var pinnedContentEl = document.getElementById("pinnedGameContent");
+      var gamesListEl = document.getElementById("gamesList");
+      var refreshBtn = document.getElementById("refreshGamesBtn");
+
+      function showNotice(ok, text) {
+        noticeEl.innerHTML = '<div class="alert alert-' + (ok ? "success" : "danger") + '" role="alert">' + text + "</div>";
+      }
+
+      function escapeHtml(s) {
+        return String(s || "").replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+
+      function gameStateLabel(game) {
+        if (game.gameState === "post") return "Final";
+        if (game.gameState === "in") return game.statusDetail || "Live";
+        return game.statusDetail || "Scheduled";
+      }
+
+      function teamRow(team) {
+        var logo = team.logo
+          ? '<img src="' + team.logo + '" alt="" style="width:28px;height:28px;object-fit:contain;margin-right:6px;vertical-align:middle;">'
+          : "";
+        return logo + '<span style="vertical-align:middle;">' + escapeHtml(team.name) + "</span>";
+      }
+
+      function renderPinned(game) {
+        if (!game) {
+          pinnedCardEl.classList.add("d-none");
+          pinnedContentEl.innerHTML = "";
+          return;
+        }
+        pinnedCardEl.classList.remove("d-none");
+        pinnedContentEl.innerHTML =
+          '<div>' + teamRow(game.away) + ' <span class="text-muted">at</span> ' + teamRow(game.home) +
+          ' <span class="badge badge-secondary ml-2">' + escapeHtml(gameStateLabel(game)) + "</span>" +
+          (game.gameState !== "pre" ? ' <strong class="ml-2">' + escapeHtml(game.away.score) + " - " + escapeHtml(game.home.score) + "</strong>" : "") +
+          "</div>" +
+          '<button type="button" class="btn btn-sm btn-outline-danger mt-2 mt-md-0" id="unpinBtn">Turn off</button>';
+        document.getElementById("unpinBtn").addEventListener("click", function () {
+          postJson(baseUrl + "/settings/sports/unpin", {}).then(function (data) {
+            if (data.ok) {
+              showNotice(true, "Pinned game turned off — back to your normal rotation.");
+              loadGames();
+            } else {
+              showNotice(false, data.error || "Could not turn off the pinned game.");
+            }
+          });
+        });
+      }
+
+      function renderGames(games, pinnedEventId) {
+        if (!games.length) {
+          gamesListEl.innerHTML = '<p class="text-muted">No NFL games found for today.</p>';
+          return;
+        }
+        var html = '<ul class="list-unstyled mb-0">';
+        games.forEach(function (game) {
+          var isPinned = String(game.id) === String(pinnedEventId);
+          html +=
+            '<li class="mb-2 pb-2 border-bottom d-flex flex-wrap align-items-center justify-content-between">' +
+            '<div>' + teamRow(game.away) + ' <span class="text-muted">at</span> ' + teamRow(game.home) +
+            ' <span class="badge badge-secondary ml-2">' + escapeHtml(gameStateLabel(game)) + "</span>" +
+            (game.gameState !== "pre" ? ' <strong class="ml-2">' + escapeHtml(game.away.score) + " - " + escapeHtml(game.home.score) + "</strong>" : "") +
+            "</div>" +
+            '<button type="button" class="btn btn-sm ' + (isPinned ? "btn-secondary" : "btn-outline-primary") + ' pin-btn" data-event-id="' + escapeHtml(game.id) + '"' + (isPinned ? " disabled" : "") + ">" +
+            (isPinned ? "Pinned" : "Select") +
+            "</button>" +
+            "</li>";
+        });
+        html += "</ul>";
+        gamesListEl.innerHTML = html;
+        document.querySelectorAll(".pin-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var eventId = btn.getAttribute("data-event-id");
+            btn.disabled = true;
+            postJson(baseUrl + "/settings/sports/pin", { eventId: eventId }).then(function (data) {
+              if (data.ok) {
+                showNotice(true, "Game pinned — it'll show on the poster display until you turn it off or it ends.");
+                loadGames();
+              } else {
+                btn.disabled = false;
+                showNotice(false, data.error || "Could not pin that game.");
+              }
+            });
+          });
+        });
+      }
+
+      function postJson(url, body) {
+        return fetch(url, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body || {}),
+        }).then(function (r) { return r.json(); });
+      }
+
+      function loadGames() {
+        gamesListEl.innerHTML = '<p class="text-muted">Loading...</p>';
+        fetch(baseUrl + "/settings/sports/games", { credentials: "same-origin" })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.ok) {
+              gamesListEl.innerHTML = "";
+              showNotice(false, data.error || "Could not load today's games.");
+              return;
+            }
+            var pinnedGame = data.games.find(function (g) { return String(g.id) === String(data.pinnedEventId); });
+            renderPinned(data.pinnedEventId ? pinnedGame : null);
+            renderGames(data.games, data.pinnedEventId);
+          })
+          .catch(function () {
+            gamesListEl.innerHTML = "";
+            showNotice(false, "Network error loading games.");
+          });
+      }
+
+      refreshBtn.addEventListener("click", loadGames);
+      loadGames();
+    })();
+  </script>
+</body>
+</html>

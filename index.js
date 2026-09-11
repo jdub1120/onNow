@@ -42,6 +42,8 @@ const holidayRules = require("./classes/core/holidayRules");
 const appleTvSidecar = require("./classes/core/appleTvSidecar");
 const appleTvDevices = require("./classes/core/appleTvDevices");
 const AppleTvProvider = require("./classes/mediaservers/appletv");
+const liveSportsLookup = require("./classes/core/liveSportsLookup");
+const sportsCardBuilder = require("./classes/core/sportsCardBuilder");
 const {
   CONFIG_ROOT,
   CACHE_ROOT,
@@ -87,6 +89,13 @@ console.log("-------------------------------------------------------");
 // global variables
 let odCards = [];
 let nsCards = [];
+// Manually-pinned live sports game (Settings -> Sports) — tracks how long the pinned game has
+// shown "Final" so it can be displayed briefly before auto-reverting to normal rotation, rather
+// than either vanishing the instant ESPN reports the game over or persisting indefinitely.
+// In-memory only (like appletv.js's pausedSince), since a restart losing a couple minutes of a
+// "Final" grace window is harmless.
+let pinnedSportsFinalSince = null;
+const PINNED_SPORTS_FINAL_GRACE_MS = 2 * 60 * 1000;
 /** TMDB Now Showing list slides for the main poster carousel (when enabled) */
 let tmdbNowShowingPosterCards = [];
 let csCards = [];
@@ -1439,6 +1448,71 @@ function buildLibrarySlideDeckFromPosterCache() {
 }
 
 /**
+ * Manually-pinned live sports game (Settings -> Sports, NFL only for now) — a poster you
+ * deliberately selected, shown until you turn it off or the game ends, taking priority over
+ * whatever else would otherwise be showing (real Now Playing/Now Screening included). Returns
+ * null when nothing's pinned, the pinned game has rolled off today's scoreboard entirely (auto-
+ * clears the pin), or the "Final" grace window has elapsed (also auto-clears the pin) — in all
+ * three null cases the normal rotation/now-playing logic resumes on its own right after.
+ */
+async function buildPinnedSportsCard() {
+  const eventId = loadedSettings ? String(loadedSettings.pinnedSportsEventId || "").trim() : "";
+  if (!eventId) {
+    pinnedSportsFinalSince = null;
+    return null;
+  }
+
+  let matchup = null;
+  try {
+    matchup = await liveSportsLookup.fetchGameById("football", "nfl", eventId);
+  } catch (e) {
+    matchup = null;
+  }
+
+  if (!matchup) {
+    // Rolled off today's scoreboard entirely (e.g. it's a new day) — nothing left to show.
+    await clearPinnedSportsEvent();
+    return null;
+  }
+
+  if (matchup.gameState === "post") {
+    if (pinnedSportsFinalSince === null) pinnedSportsFinalSince = Date.now();
+    if (Date.now() - pinnedSportsFinalSince > PINNED_SPORTS_FINAL_GRACE_MS) {
+      await clearPinnedSportsEvent();
+      return null;
+    }
+  } else {
+    pinnedSportsFinalSince = null;
+  }
+
+  const medCard = new MediaCard();
+  medCard.cardType = CardTypeEnum.NowScreening;
+  sportsCardBuilder.applySportsFields(medCard, matchup);
+  await sportsCardBuilder.cacheSportsLogos(medCard, matchup, "pinned-sports");
+  return medCard;
+}
+
+/** Clears the pinned-sports setting both on disk and in the live loadedSettings/setng objects — same direct-file-read/mutate/write-back pattern as /settings/appletv/toggle-enabled, so it can't clobber unrelated settings changed elsewhere between loads. */
+async function clearPinnedSportsEvent() {
+  pinnedSportsFinalSince = null;
+  try {
+    const settingsPath = path.join(__dirname, "config", "settings.json");
+    let data = {};
+    try {
+      if (fs.existsSync(settingsPath)) data = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+    } catch (e) {
+      data = {};
+    }
+    data.pinnedSportsEventId = "";
+    fs.writeFileSync(settingsPath, JSON.stringify(data, null, 4), "utf8");
+  } catch (e) {
+    /* best-effort — worst case the pin lingers in settings.json but the in-memory state below still clears it for this run */
+  }
+  loadedSettings.pinnedSportsEventId = "";
+  setng.pinnedSportsEventId = "";
+}
+
+/**
  * Render cached poster-library slides immediately so /getcards can respond before
  * Now Playing / on-demand network work finishes (first paint on /posters).
  */
@@ -1781,6 +1855,20 @@ async function loadNowScreening() {
     }
   }
 
+  // A manually-pinned live sports game (Settings -> Sports) takes priority over whatever else
+  // was just detected above — you deliberately chose to show it, so it should stay up even if
+  // something starts genuinely playing on Apple TV/the media server in the meantime. Checked
+  // last (after both real now-playing sources are resolved) purely so it can unconditionally
+  // override nsCards without the ordering of the two blocks above mattering.
+  try {
+    const pinnedSportsCard = await buildPinnedSportsCard();
+    if (pinnedSportsCard) {
+      nsCards = [pinnedSportsCard];
+    }
+  } catch (err) {
+    console.log(new Date().toLocaleString() + " *Now Scrn. - Pinned sports: " + dumpError(err));
+  }
+
   const librarySlideCards = buildLibrarySlideDeckFromPosterCache();
 
   const nowShowingListOnlyOn =
@@ -1994,9 +2082,12 @@ async function loadNowScreening() {
   }
 
   if (isMediaServerEnabled) {
-    // exclude Apple TV cards — ephemeral now-playing state, not library items resolvable
-    // against the primary media server's library
-    const libraryNsCards = nsCards.filter((c) => c.posterLibraryKind !== "appletv");
+    // exclude Apple TV cards and sports matchup cards (Apple TV-detected or manually pinned) —
+    // ephemeral now-playing state, not library items resolvable against the primary media
+    // server's library
+    const libraryNsCards = nsCards.filter(
+      (c) => c.posterLibraryKind !== "appletv" && c.mediaType !== "sports"
+    );
     posterMetadata.registerFromMediaServerCards(
       libraryNsCards,
       odCards,
@@ -4887,6 +4978,98 @@ app.post(BASEURL + "/settings/appletv/save-device", async (req, res) => {
   try {
     await appleTvDevices.addOrUpdateDevice({ identifier, address, name, credentials });
     await appleTvSidecar.syncDevices(await appleTvDevices.listEnabledDevices());
+    res.json({ ok: true });
+  } catch (err) {
+    res.json({ ok: false, error: err && err.message ? err.message : String(err) });
+  }
+});
+
+app.get(BASEURL + "/settings/sports", async (req, res) => {
+  res.render("settings-sports", {
+    user: loadedSettings.password === undefined ? { valid: true } : userData,
+    settings: loadedSettings,
+    version: pjson.version,
+    baseUrl: BASEURL,
+    latestVersion: latestVersion,
+    message: message,
+    updateAvailable: updateAvailable,
+    ...newFeaturesBannerViewData(),
+  });
+});
+
+/** JSON for the Sports settings page: today's NFL games plus which one (if any) is pinned. */
+app.get(BASEURL + "/settings/sports/games", async (req, res) => {
+  if (loadedSettings.password !== undefined && !userData.valid) {
+    return res.status(401).json({ ok: false, error: "unauthorized" });
+  }
+  try {
+    const games = await liveSportsLookup.fetchTodaysGames("football", "nfl");
+    res.json({ ok: true, games, pinnedEventId: String(loadedSettings.pinnedSportsEventId || "") });
+  } catch (err) {
+    res.json({ ok: false, error: err && err.message ? err.message : String(err) });
+  }
+});
+
+app.post(BASEURL + "/settings/sports/pin", async (req, res) => {
+  if (loadedSettings.password !== undefined && !userData.valid) {
+    return res.status(401).json({ ok: false, error: "unauthorized" });
+  }
+  const eventId = String((req.body && req.body.eventId) || "").trim();
+  if (!eventId) {
+    return res.json({ ok: false, error: "Missing eventId." });
+  }
+  // Confirm it's actually a real, current game before pinning — an id from a stale client-side
+  // game list (e.g. the picker page was left open since yesterday) should fail loudly rather
+  // than silently pin a nonexistent event that buildPinnedSportsCard() would just clear anyway
+  // the next tick.
+  let matchup = null;
+  try {
+    matchup = await liveSportsLookup.fetchGameById("football", "nfl", eventId);
+  } catch (e) {
+    matchup = null;
+  }
+  if (!matchup) {
+    return res.json({ ok: false, error: "That game isn't on today's scoreboard anymore — refresh the list and try again." });
+  }
+  try {
+    const settingsPath = path.join(__dirname, "config", "settings.json");
+    let data = {};
+    try {
+      if (fs.existsSync(settingsPath)) data = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+    } catch (e) {
+      data = {};
+    }
+    data.pinnedSportsEventId = eventId;
+    fs.writeFileSync(settingsPath, JSON.stringify(data, null, 4), "utf8");
+    loadedSettings.pinnedSportsEventId = eventId;
+    setng.pinnedSportsEventId = eventId;
+    pinnedSportsFinalSince = null;
+    // Refresh immediately rather than waiting for the next scheduled poll (which could be tens
+    // of seconds away) — you just deliberately picked this game, it should show up right away.
+    try {
+      await loadNowScreening();
+    } catch (e) {
+      /* the pin itself still succeeded; the next scheduled poll will pick it up regardless */
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.json({ ok: false, error: err && err.message ? err.message : String(err) });
+  }
+});
+
+app.post(BASEURL + "/settings/sports/unpin", async (req, res) => {
+  if (loadedSettings.password !== undefined && !userData.valid) {
+    return res.status(401).json({ ok: false, error: "unauthorized" });
+  }
+  try {
+    await clearPinnedSportsEvent();
+    // Same reasoning as /settings/sports/pin — reflect the change immediately rather than
+    // waiting for the next scheduled poll.
+    try {
+      await loadNowScreening();
+    } catch (e) {
+      /* the unpin itself still succeeded; the next scheduled poll will pick it up regardless */
+    }
     res.json({ ok: true });
   } catch (err) {
     res.json({ ok: false, error: err && err.message ? err.message : String(err) });

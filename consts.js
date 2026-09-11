@@ -186,6 +186,8 @@ const DEFAULT_SETTINGS = {
   excludeLibs: "",
   /** Comma-separated title keywords to hide from the on-demand/library-slide rotation (case-insensitive substring match). Does not affect Now Playing/Now Screening. */
   excludeTitles: "",
+  /** ESPN event id of a manually-pinned live sports game (Settings -> Sports), or "" if none pinned. NFL only for now. */
+  pinnedSportsEventId: "",
   /** Minutes between poster DB/cache refresh checks; 0 = disabled. Stale entries re-download from stored URL or are dropped. */
   posterCacheRefreshMins: 0,
   /** Minimum minutes since a poster row was last updated before we check the media server for removal or re-download the image. 0 = no extra wait (only the refresh interval applies to image checks). */
