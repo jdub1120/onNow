@@ -3588,36 +3588,63 @@ app.get(BASEURL + "/posters", (req, res) => {
   renderPostersHome(req, res);
 });
 
-app.get(BASEURL + "/getcards", (req, res) => {
+/**
+ * Card HTML is pre-rendered with its slide position baked in (id="1", poster1, bottomBanner1,
+ * ..., plus "active" on slide 1). /getcards can change that list after rendering — the holiday
+ * boost appends extra copies of matching cards, and postersOnly drops some — so the copies would
+ * reuse the original ids, and every copy of slide 1 would also be marked active. The browser
+ * then stacks several "slide 1"s on top of each other; Bootstrap only moves one of them out, so
+ * the first poster appears stuck while the rotation carries on behind it. Re-render the final
+ * list (on clones, so globalPage.cards is untouched) whenever the positions no longer line up.
+ * Cached per source deck + rule set, since the deck only changes on the server's refresh cycle.
+ */
+const getCardsRenderCache = new Map();
+async function renumberCardsForResponse(sourceCards, finalCards, cacheKey) {
+  const inOrder = finalCards.every((card, i) => card && card.ID === i + 1);
+  if (inOrder) return finalCards;
+  const hit = getCardsRenderCache.get(cacheKey);
+  if (hit && hit.source === sourceCards) return hit.cards;
+  const renderOptions = { ...buildCardRenderOptions(), baseUrl: BASEURL };
+  const copies = finalCards.map((card, i) => {
+    const copy = Object.assign(Object.create(Object.getPrototypeOf(card)), card);
+    copy.ID = i + 1;
+    copy.active = i === 0 ? "active" : "";
+    return copy;
+  });
+  await Promise.all(copies.map((card) => card.Render(renderOptions)));
+  getCardsRenderCache.set(cacheKey, { source: sourceCards, cards: copies });
+  return copies;
+}
+
+app.get(BASEURL + "/getcards", async (req, res) => {
   const holidayRules = activeHolidayRulesForToday();
   const postersOnly =
     String((req.query && req.query.postersOnly) || "").trim() === "1";
-  if (!postersOnly) {
-    const cards = boostCardsByHolidayRules(
-      Array.isArray(globalPage && globalPage.cards) ? globalPage.cards : [],
-      holidayRules
-    );
-    return res.send({
-      globalPage: {
-        ...globalPage,
-        cards,
-      },
-      baseUrl: BASEURL,
-    }); // get generated cards
-  }
-  const cards = Array.isArray(globalPage && globalPage.cards)
-    ? globalPage.cards.filter((card) => {
+  const sourceCards = Array.isArray(globalPage && globalPage.cards) ? globalPage.cards : [];
+  const filtered = postersOnly
+    ? sourceCards.filter((card) => {
         var ct = card && card.cardType;
         var name = Array.isArray(ct) ? String(ct[0] || "") : String(ct || "");
         var n = name.toLowerCase();
         return n !== "ad" && n !== "now showing";
       })
-    : [];
-  const boosted = boostCardsByHolidayRules(cards, holidayRules);
+    : sourceCards;
+  const boosted = boostCardsByHolidayRules(filtered, holidayRules);
+  let cards = boosted;
+  try {
+    cards = await renumberCardsForResponse(
+      sourceCards,
+      boosted,
+      (postersOnly ? "postersOnly|" : "all|") + JSON.stringify(holidayRules || [])
+    );
+  } catch (e) {
+    console.log("getcards: re-render after holiday boost failed, serving deck without holiday boost: " + e.message);
+    cards = filtered;
+  }
   return res.send({
     globalPage: {
       ...globalPage,
-      cards: boosted,
+      cards,
     },
     baseUrl: BASEURL,
   });
