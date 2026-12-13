@@ -1717,7 +1717,7 @@ class EmbyJellyfinBase {
           ...tmdbBackdropFallback.collectJellyfinProviderIds(md),
           bannerFileName: `${mediaId}-banner.jpg`,
           medCard,
-          cacheImage: (u, f) => core.CacheImage(u, f),
+          cacheImage: (u, f, o) => core.CacheImage(u, f, o),
         });
       }
       medCard.posterAR = 1.47;
@@ -1820,7 +1820,7 @@ class EmbyJellyfinBase {
           ...tmdbBackdropFallback.collectJellyfinProviderIds(md),
           bannerFileName: bnMovie,
           medCard,
-          cacheImage: (u, f) => core.CacheImage(u, f),
+          cacheImage: (u, f, o) => core.CacheImage(u, f, o),
         });
       }
       medCard.posterAR = 1.47;

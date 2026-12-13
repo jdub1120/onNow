@@ -28,6 +28,13 @@ class Cache {
    */
   static async CacheImage(url, fileName, options) {
     const savePath = path.join(IMAGE_CACHE_DIR, fileName);
+    if (options && options.force) {
+      try {
+        return await this.downloadImageForce(url, savePath, options);
+      } catch (e) {
+        return false;
+      }
+    }
     const result = await this.download(url, savePath, options);
     return result;
   }

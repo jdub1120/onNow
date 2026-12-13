@@ -266,10 +266,17 @@ async function searchByTitle(apiKey, title, yearStr, isTv, imageField = "backdro
  * playing. Comparing both types' results directly (instead of only falling back when the
  * guessed type finds nothing) picks the right one.
  */
-async function decideIsTv(apiKey, title, year, guessedIsTv) {
+// A playback this long with no season/episode reported is almost certainly a movie, not a TV
+// episode. Used to break ties where both a movie and a show have the exact title, since
+// popularity alone can pick the wrong one (e.g. "Home Alone" the movie vs. the Korean variety
+// show 나 혼자 산다, whose English title on TMDB is also "Home Alone" and is more popular).
+const MOVIE_LENGTH_MINUTES = 75;
+
+async function decideIsTv(apiKey, title, year, guessedIsTv, runtimeMinutes) {
   const q = String(title || "").trim();
   if (!q) return guessedIsTv;
-  const cacheKey = `decide:${q}|${year || ""}`;
+  const isFeatureLength = Number(runtimeMinutes) >= MOVIE_LENGTH_MINUTES;
+  const cacheKey = `decide:${q}|${year || ""}|${isFeatureLength ? "long" : ""}`;
   const cached = cacheGet(cacheKey);
   if (cached !== undefined) return cached;
 
@@ -294,7 +301,9 @@ async function decideIsTv(apiKey, title, year, guessedIsTv) {
   const tvExact = !!tvTop && String(tvTop.name || "").toLowerCase() === qNorm;
 
   let decided = guessedIsTv;
-  if (movieExact !== tvExact) {
+  if (isFeatureLength && movieTop && (movieExact || !tvExact)) {
+    decided = false;
+  } else if (movieExact !== tvExact) {
     decided = tvExact;
   } else if (movieTop || tvTop) {
     const moviePop = (movieTop && movieTop.popularity) || 0;
@@ -350,7 +359,7 @@ async function resolveTmdbBackdropImageUrl(ctx) {
   // caller (Plex/Jellyfin/Emby/Kodi) knows the real type from the media server's own metadata,
   // so this stays a no-op for them.
   const isTv = ctx.typeConfident === false
-    ? await decideIsTv(apiKey, ctx.title, year, guessedIsTv)
+    ? await decideIsTv(apiKey, ctx.title, year, guessedIsTv, ctx.runtimeMinutes)
     : guessedIsTv;
   const primary = await searchByTitle(apiKey, ctx.title, year, isTv, imageField, ctx.runtimeMinutes);
   if (primary) return primary;
@@ -387,7 +396,7 @@ async function cacheTmdbBannerIfNeeded(p) {
   });
   if (!url) return;
   try {
-    await p.cacheImage(url, bn);
+    await p.cacheImage(url, bn, cacheOptionsFor(bn, url, p.typeConfident === false));
     if (!p.medCard.posterArtURL) {
       p.medCard.posterArtURL = "/imagecache/" + bn;
     }
@@ -405,6 +414,20 @@ async function cacheTmdbBannerIfNeeded(p) {
  *
  * @param {{ tmdbApiKey: string, posterOk: boolean, mediaType: string, title?: string, year?: string|number, posterFileName: string, medCard: object, cacheImage: function }} p
  */
+// Cache file names are derived from the title, not the TMDB image chosen, and an existing file
+// is never re-downloaded — so a past wrong match (or a corrected one) would stay on disk
+// forever. Track which image URL each file was last filled from and replace the file when that
+// changes. Title-guessed matches (Apple TV, typeConfident === false) are also refreshed the first
+// time this process sees them, so a wrong image saved by an older build gets corrected; other
+// callers (e.g. whole on-demand libraries) skip that, to avoid re-downloading everything on boot.
+const lastImageUrlByFile = new Map();
+function cacheOptionsFor(fileName, url, refreshOnFirstSight) {
+  const prev = lastImageUrlByFile.get(fileName);
+  const force = prev === undefined ? !!refreshOnFirstSight : prev !== url;
+  lastImageUrlByFile.set(fileName, url);
+  return force ? { force: true } : undefined;
+}
+
 async function cacheTmdbPosterIfNeeded(p) {
   const key = String(p.tmdbApiKey || process.env.TMDB_API_KEY || "").trim();
   if (!key || p.posterOk) return;
@@ -435,7 +458,7 @@ async function cacheTmdbPosterIfNeeded(p) {
       " *TMDB poster: found " + url + " for title=" + JSON.stringify(p.title)
   );
   try {
-    const ok = await p.cacheImage(url, fn);
+    const ok = await p.cacheImage(url, fn, cacheOptionsFor(fn, url, p.typeConfident === false));
     if (ok === false) {
       console.log(
         new Date().toLocaleString() +
@@ -519,7 +542,7 @@ async function resolveTmdbRating(ctx) {
   if (!q) return null;
 
   const isTv = ctx.typeConfident === false
-    ? await decideIsTv(apiKey, q, ctx.year, guessedIsTv)
+    ? await decideIsTv(apiKey, q, ctx.year, guessedIsTv, ctx.runtimeMinutes)
     : guessedIsTv;
   const primary = await attemptTmdbRating(apiKey, q, ctx.year, ctx.runtimeMinutes, isTv);
   if (primary) return primary;
@@ -547,7 +570,7 @@ async function resolveTmdbContentRating(ctx) {
   if (!q) return null;
 
   const isTv = ctx.typeConfident === false
-    ? await decideIsTv(apiKey, q, ctx.year, guessedIsTv)
+    ? await decideIsTv(apiKey, q, ctx.year, guessedIsTv, ctx.runtimeMinutes)
     : guessedIsTv;
   const primary = await attemptTmdbContentRating(apiKey, q, ctx.year, ctx.runtimeMinutes, isTv);
   if (primary) return primary;

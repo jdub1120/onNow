@@ -1837,16 +1837,32 @@ async function loadNowScreening() {
         // The media server (Plex/Jellyfin/Emby/Kodi) session list and the Apple TV sidecar poll
         // the SAME physical device independently — if you're watching via the actual media-
         // server app installed on the Apple TV (rather than a browser/phone client), both sides
-        // legitimately detect it, producing two cards for the same title. Drop the media
-        // server's copy in favor of the Apple TV one (richer data: live device name, its own
-        // artwork resolution, sports/music layouts) whenever their titles match.
+        // legitimately detect it, producing two cards for the same title. Collapse to one:
+        //  - movies/episodes: keep the media server's card. It knows exactly which item is
+        //    playing (real poster, year, ratings), whereas Apple TV only reports a title and has
+        //    to guess via a TMDB search, which can land on the wrong same-titled movie/show.
+        //    It takes the Apple TV's device name so the card still reads the same.
+        //  - music/sports: keep the Apple TV card, for its dedicated layouts.
+        const titleKey = (c) => String((c && c.title) || "").trim().toLowerCase();
         if (atvCards.length > 0 && nsCards.length > 0) {
-          const atvTitles = new Set(
-            atvCards.map((c) => String((c && c.title) || "").trim().toLowerCase()).filter(Boolean)
-          );
-          nsCards = nsCards.filter(
-            (c) => !atvTitles.has(String((c && c.title) || "").trim().toLowerCase())
-          );
+          const msByTitle = new Map(nsCards.map((c) => [titleKey(c), c]));
+          const keepAtv = [];
+          const dropMs = new Set();
+          for (const atvCard of atvCards) {
+            const ms = msByTitle.get(titleKey(atvCard));
+            if (!ms || !titleKey(atvCard)) {
+              keepAtv.push(atvCard);
+            } else if (atvCard.mediaType === "movie" || atvCard.mediaType === "episode") {
+              if (atvCard.device) ms.device = atvCard.device;
+              if (atvCard.playerDevice) ms.playerDevice = atvCard.playerDevice;
+            } else {
+              keepAtv.push(atvCard);
+              dropMs.add(ms);
+            }
+          }
+          nsCards = nsCards.filter((c) => !dropMs.has(c));
+          atvCards.length = 0;
+          atvCards.push(...keepAtv);
         }
         nsCards = nsCards.concat(atvCards);
       } catch (err) {

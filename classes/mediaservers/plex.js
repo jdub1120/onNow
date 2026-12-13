@@ -1016,7 +1016,7 @@ class Plex {
               ...tmdbBackdropFallback.collectPlexExternalIds(md),
               bannerFileName: mediaId + "-banner.jpg",
               medCard,
-              cacheImage: (u, f) => core.CacheImage(u, f),
+              cacheImage: (u, f, o) => core.CacheImage(u, f, o),
             });
             if (pullLogo) {
               await plexCacheClearLogo(core, this, md, mediaId, medCard);
@@ -1103,7 +1103,7 @@ class Plex {
               ...tmdbBackdropFallback.collectPlexExternalIds(md),
               bannerFileName: md.ratingKey + "-banner.jpg",
               medCard,
-              cacheImage: (u, f) => core.CacheImage(u, f),
+              cacheImage: (u, f, o) => core.CacheImage(u, f, o),
             });
             if (pullLogo) {
               await plexCacheClearLogo(core, this, md, String(md.ratingKey), medCard);

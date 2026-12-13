@@ -1056,7 +1056,7 @@ class Kodi {
             ...tmdbBackdropFallback.collectKodiExternalIds(md),
             bannerFileName: `kodi-show-${mediaId}-banner.jpg`,
             medCard,
-            cacheImage: (u, f) => core.CacheImage(u, f),
+            cacheImage: (u, f, o) => core.CacheImage(u, f, o),
           });
         }
         if (pullLogo) {
@@ -1129,7 +1129,7 @@ class Kodi {
             ...tmdbBackdropFallback.collectKodiExternalIds(md),
             bannerFileName: movieBnName,
             medCard,
-            cacheImage: (u, f) => core.CacheImage(u, f),
+            cacheImage: (u, f, o) => core.CacheImage(u, f, o),
           });
         }
         if (pullLogo) {

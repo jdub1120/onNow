@@ -238,7 +238,7 @@ class AppleTvProvider {
       runtimeMinutes,
       posterFileName: posterFile,
       medCard,
-      cacheImage: (url, fn) => core.CacheImage(url, fn),
+      cacheImage: (url, fn, opts) => core.CacheImage(url, fn, opts),
       // pyatv only reports season/episode for some apps — when it doesn't, "movie" here is
       // just a default, not a real signal, and can false-match an unrelated movie that
       // happens to share a TV show's title (e.g. "Silo" the 2014 documentary vs. the Apple
@@ -257,7 +257,7 @@ class AppleTvProvider {
       runtimeMinutes,
       bannerFileName: backdropFile,
       medCard,
-      cacheImage: (url, fn) => core.CacheImage(url, fn),
+      cacheImage: (url, fn, opts) => core.CacheImage(url, fn, opts),
       typeConfident: isEpisode,
     });
 
