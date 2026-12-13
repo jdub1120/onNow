@@ -313,12 +313,22 @@ function posterEntryMatchesHolidayRule(row, rule) {
   return ruleTextMatch(rule, tagHay, titleHay, plotHay);
 }
 
+function isLiveNowPlayingCard(card) {
+  const ct = card && card.cardType;
+  const name = String(Array.isArray(ct) ? ct[0] || "" : ct || "").trim().toLowerCase();
+  return name === "now screening" || name === "playing";
+}
+
 function boostCardsByHolidayRules(cards, activeRules) {
   if (!Array.isArray(cards) || !cards.length) return cards;
   if (!Array.isArray(activeRules) || activeRules.length === 0) return cards;
   const HOLIDAY_BOOST_COPIES = 4;
   const boost = [];
   for (const card of cards) {
+    // Never multiply a live "Now Playing"/"Now Screening" card: copies would make the screen
+    // slide from the playing title to itself, and the poster page only keeps a single card's
+    // progress bar live (and polls fast) when exactly one card is showing.
+    if (isLiveNowPlayingCard(card)) continue;
     let matches = false;
     for (const rule of activeRules) {
       if (cardMatchesHolidayRule(card, rule)) {
